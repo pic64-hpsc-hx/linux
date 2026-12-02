@@ -38,6 +38,7 @@
 #include <linux/types.h>
 #include <linux/udp.h>
 #include <linux/gcd.h>
+#include <linux/jiffies.h>
 #include <net/pkt_sched.h>
 #include "macb.h"
 
@@ -94,6 +95,13 @@ struct sifive_fu540_macb_mgmt {
 #define MACB_PM_TIMEOUT  100 /* ms */
 
 #define MACB_MDIO_TIMEOUT	1000000 /* in usecs */
+
+/* ENST must be enabled early enough in a TOD second for the start time
+ * seconds written to be still valid: 2/3 of 2^30 ns leaves ~358 ms.
+ */
+#define MACB_ENST_NS_WRITE_CUTOFF	715827882U
+#define MACB_ENST_ALIGN_TIMEOUT_MS	6000
+#define MACB_ENST_ALIGN_POLL_MS		10
 
 /* CBS port transmit rate factors: 1000/interface_width */
 #define MACB_CBS_PORT_RATE_10G		12	/* should be 12.5, might not work*/
@@ -4399,6 +4407,45 @@ static int macb_taprio_setup_replace(struct net_device *ndev,
 
 	netdev_dbg(ndev, "TAPRIO setup: %zu entries, base_time=%lld ns, cycle_time=%llu ns\n",
 		   conf->num_entries, conf->base_time, conf->cycle_time);
+
+	/* ENST_START_TIME only holds the two LSBs of the start time seconds.
+	 * Wait for a TOD second whose two LSBs match, early enough in that
+	 * second, before touching the hardware, then disable, program and
+	 * enable ENST in one go. A failure here leaves the current schedule
+	 * untouched.
+	 *
+	 * bp->ptp_clock is only set while the PTP clock is running: once the
+	 * interface is closed the TOD is frozen and cannot be waited on.
+	 */
+	if (bp->ptp_clock) {
+		u64 wanted_sec = div_u64(conf->base_time, NSEC_PER_SEC);
+		unsigned long deadline;
+		struct timespec64 tod;
+
+		deadline = jiffies + msecs_to_jiffies(MACB_ENST_ALIGN_TIMEOUT_MS);
+
+		for (;;) {
+			err = bp->ptp_clock_info.gettimex64(&bp->ptp_clock_info,
+							    &tod, NULL);
+			if (err) {
+				netdev_err(ndev, "Failed to read TSU time: %d\n", err);
+				goto cleanup;
+			}
+
+			if ((tod.tv_sec & GENMASK(GEM_START_TIME_SEC_SIZE - 1, 0)) ==
+			    (wanted_sec & GENMASK(GEM_START_TIME_SEC_SIZE - 1, 0)) &&
+			    tod.tv_nsec < MACB_ENST_NS_WRITE_CUTOFF)
+				break;
+
+			if (time_after_eq(jiffies, deadline)) {
+				netdev_err(ndev, "Timed out waiting for ENST/TOD start time alignment\n");
+				err = -ETIMEDOUT;
+				goto cleanup;
+			}
+
+			msleep(MACB_ENST_ALIGN_POLL_MS);
+		}
+	}
 
 	/* All validations passed - proceed with hardware configuration */
 	scoped_guard(spinlock_irqsave, &bp->lock) {
