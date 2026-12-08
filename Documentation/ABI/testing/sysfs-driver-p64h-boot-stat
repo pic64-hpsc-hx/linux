@@ -1,0 +1,26 @@
+What:		/sys/bus/platform/drivers/p64h-boot-stat/<dev>/user_boot_completed
+Date:		December 2026
+KernelVersion:	6.18
+Contact:	Ahmad Faour <ahmad.faour@microchip.com>
+Description:
+		(WO) Reports to a Microchip PIC64-HPSC that user space of
+		this Application Cluster partition has booted. Writing a true
+		boolean value (for example "1" or "y") asks M-mode firmware to
+		set the user boot status code of the partition in its APP_STAT
+		registers. The hardware boot status state machine includes
+		this code in the 6-bit code driven on the device BOOT_STAT[5:0]
+		pins, so it is visible outside the device. System Controller
+		firmware can also monitor the partition's APP_STAT registers
+		to check that the partition is alive. A false value is
+		rejected with -EINVAL. Writing again sets the same code again
+		and is harmless.
+
+		The attribute exists only when the firmware implements the
+		PIC64-HPSC SBI extension, which carries boot status.
+		Without it, the driver logs a warning at boot and does not
+		bind to the device.
+
+		The write fails with -EOPNOTSUPP when the firmware implements
+		the extension but not boot status, or the boot-status device
+		tree node does not list the user stage, and with -EIO on other
+		firmware errors. Only root can write the attribute.

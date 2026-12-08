@@ -17061,6 +17061,13 @@ L:	linux-serial@vger.kernel.org
 S:	Maintained
 F:	drivers/tty/serial/8250/8250_pci1xxxx.c
 
+MICROCHIP PIC64-HPSC BOOT STATUS DRIVER
+M:	Ahmad Faour <ahmad.faour@microchip.com>
+S:	Supported
+F:	Documentation/ABI/testing/sysfs-driver-p64h-boot-stat
+F:	Documentation/devicetree/bindings/soc/microchip/microchip,pic64hpsc-boot-stat.yaml
+F:	drivers/soc/microchip/p64h-boot-stat.c
+
 MICROCHIP PIC64-HPSC/HX DRIVERS
 M:	Charles Perry <charles.perry@microchip.com>
 S:	Supported

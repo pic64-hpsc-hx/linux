@@ -38,3 +38,28 @@ config POLARFIRE_SOC_SYSCONS
 
 	  If unsure, and on a PolarFire SoC, say y.
 
+config P64H_BOOT_STAT
+	bool "Microchip PIC64-HPSC Application Cluster boot status"
+	depends on RISCV_SBI
+	depends on ARCH_MICROCHIP || COMPILE_TEST
+	default ARCH_MICROCHIP
+	help
+	  This driver reports Linux boot progress on the PIC64-HPSC Application
+	  Cluster. It asks M-mode firmware (OpenSBI), through the PIC64-HPSC
+	  SBI extension, to set the supervisor boot status code of the
+	  partition in its APP_STAT registers once the kernel has finished
+	  probing its built-in drivers, and its user boot status code when
+	  user space writes the user_boot_completed sysfs attribute.
+
+	  The hardware boot status state machine includes these codes in the
+	  6-bit code driven on the device BOOT_STAT[5:0] pins, so they are
+	  visible to an external monitor. System Controller firmware can also
+	  monitor the APP_STAT registers of the partition to check that the
+	  partition is alive.
+
+	  The supervisor code means that built-in driver probing is over, not
+	  that every device is up: a driver that failed to probe, or a device
+	  whose probe is still deferred, does not hold it back.
+
+	  If unsure, and on a PIC64-HPSC, say Y.
+
